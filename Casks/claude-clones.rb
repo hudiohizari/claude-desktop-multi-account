@@ -5,8 +5,8 @@
 #
 # On each release, bump version and sha256 to the values the release notes print.
 cask "claude-clones" do
-  version "0.1.0"
-  sha256 :no_check
+  version "0.1.2"
+  sha256 "9029f81e1b378ecfa4f15b8865ee89590a0161f78dd4d508653f2804cca62c5d"
 
   url "https://github.com/hudiohizari/claude-desktop-multi-account/releases/download/v#{version}/ClaudeClones-v#{version}.zip"
   name "Claude Clones"
