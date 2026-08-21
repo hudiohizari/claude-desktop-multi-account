@@ -84,8 +84,18 @@ final class WrapperBuilderTests: XCTestCase {
         let (_, script) = try provision()
 
         XCTAssertTrue(script.hasPrefix("#!/bin/bash"))
-        XCTAssertTrue(script.contains("export CLAUDE_USER_DATA_DIR=\"\(clone.profileDir)\""))
+        XCTAssertTrue(script.contains("export CFFIXED_USER_HOME=\"\(clone.profileDir)\""))
         XCTAssertTrue(script.contains("exec \(Paths.claudeBinary)"))
+    }
+
+    /// CFFIXED_USER_HOME redirects the keychain lookup as well, so the script must
+    /// link the real login keychain into the profile or Claude stops at a "Keychain
+    /// Not Found" prompt. This assertion guards that line.
+    func testScriptLinksTheRealKeychain() throws {
+        let (_, script) = try provision()
+
+        XCTAssertTrue(script.contains("ln -s \"$HOME/Library/Keychains\" "
+                                      + "\"$CFFIXED_USER_HOME/Library/Keychains\""))
     }
 
     /// A second process on one profile comes up signed out, so the script must focus
@@ -93,7 +103,7 @@ final class WrapperBuilderTests: XCTestCase {
     func testScriptFocusesAnAlreadyRunningInstance() throws {
         let (_, script) = try provision()
 
-        XCTAssertTrue(script.contains("$CLAUDE_USER_DATA_DIR/.instance.pid"))
+        XCTAssertTrue(script.contains("$CFFIXED_USER_HOME/.instance.pid"))
         XCTAssertTrue(script.contains("echo $$ > \"$pidfile\""),
                       "must record its own pid, which exec preserves")
         XCTAssertTrue(script.contains("set frontmost of"))

@@ -49,7 +49,8 @@ workarounds all cost something:
 | A second macOS user account | Fast user switching for every account change |
 | A re-signed copy of Claude.app | Keychain prompts, and the Cowork VM and passkey entitlements are gone |
 
-Claude Clones keeps one installed Claude and swaps only the profile directory.
+Claude Clones keeps one installed Claude and only redirects where each profile reads
+and writes its data.
 
 ## Screenshots
 
@@ -139,21 +140,42 @@ CC="$HOME/Applications/Claude Clones.app/Contents/MacOS/ClaudeClones"
 ## How it works
 
 Claude Desktop is an Electron app. Each clone is a tiny `.app` bundle whose
-executable is a shell script that exports one variable and then `exec`s the real
+executable is a shell script that redirects Claude's home and then `exec`s the real
 Claude binary:
 
 ```bash
-export CLAUDE_USER_DATA_DIR="$HOME/.claude-instances/clone-1"
+export CFFIXED_USER_HOME="$HOME/.claude-instances/clone-1"
+# CFFIXED_USER_HOME moves the keychain lookup too, so point it back at the real one
+[ -L "$CFFIXED_USER_HOME/Library/Keychains" ] || \
+  ln -s "$HOME/Library/Keychains" "$CFFIXED_USER_HOME/Library/Keychains"
 exec /Applications/Claude.app/Contents/MacOS/Claude "$@"
 ```
 
-Findings behind that one line, all measured on macOS 26 with Claude Desktop
-1.24012.9:
+Claude's profile then lands in
+`~/.claude-instances/clone-1/Library/Application Support/Claude`, separate from every
+other profile.
 
-- **`CLAUDE_USER_DATA_DIR` beats `--user-data-dir`.** The environment variable
-  redirects `userData` *and* the log directory into the profile. The Chromium flag
-  isolates the data but leaves every instance writing one shared
-  `~/Library/Logs/Claude/main.log`.
+Findings behind those lines, measured on macOS 26:
+
+- **`CLAUDE_USER_DATA_DIR` stopped working in Claude ≥ 1.34493 (August 2026).** It used
+  to be the whole mechanism: one variable redirected `userData` and the logs into the
+  profile. The packaged app now **deletes** `CLAUDE_USER_DATA_DIR` (and `SSLKEYLOGFILE`)
+  at startup unless a developer token signed by Anthropic is present, so it redirects
+  nothing and every clone silently falls back to the one default profile at
+  `~/Library/Application Support/Claude`. That is the regression that made clones share
+  a login. Chromium switches such as `--user-data-dir` are no escape either: the app
+  refuses to start when a debugging or network-override switch is on the command line.
+- **`CFFIXED_USER_HOME` redirects the whole home instead.** CoreFoundation reads it as
+  the user's home, so `userData`, caches and logs all move into the profile. The
+  startup guard leaves it alone — it is a standard OS variable, not an app-specific one,
+  which is also why it is unlikely to be locked down the way the Claude-specific one was.
+  `HOME` is deliberately *not* overridden, so the in-app Claude Code and Cowork keep
+  reading the real `~`.
+- **The keychain has to be linked back.** `CFFIXED_USER_HOME` also moves where macOS
+  looks for the login keychain, and a fresh profile has none, so Claude opens on a
+  "Keychain Not Found" prompt. A symlink to the real `~/Library/Keychains` clears it.
+  The `Claude Safe Storage` key is then shared between profiles, which is harmless: each
+  instance still only decrypts the cookies in its own `userData`.
 - **`LSEnvironment` is unusable.** A bundle that declares it fails to launch with
   `_LSOpenURLsWithCompletionHandler() failed with error -54`, before the executable
   runs, so the variable is exported inside the script instead.
@@ -197,10 +219,11 @@ its disk images, window state, and logs.
 
 ### What is still shared?
 
-The Claude binary itself, the `Claude Safe Storage` keychain key (same bundle, so no
-prompts, and each instance only decrypts its own cookies), the `claude://` handler,
-`~/.claude` if you use the Claude Code CLI, and your filesystem. A Cowork VM mounts
-your home directory, so clones see the same files.
+The Claude binary itself, the `Claude Safe Storage` keychain key (the wrapper links
+the real login keychain into each profile, so there are no prompts and each instance
+only decrypts its own cookies), the `claude://` handler, `~/.claude` if you use the
+Claude Code CLI, and your filesystem. A Cowork VM mounts your home directory, so
+clones see the same files.
 
 ### Does the Cowork VM work inside a clone?
 
@@ -238,7 +261,7 @@ as it was.
 **A profile's window is blank.** Check the profile's own log:
 
 ```bash
-tail -f ~/.claude-instances/clone-1/Logs/main.log
+tail -f ~/.claude-instances/clone-1/Library/Logs/Claude/main.log
 ```
 
 A startup line reading `arch: 'x64'` on an Apple Silicon Mac means it is running
@@ -320,7 +343,7 @@ judging a report.
 ## Development
 
 ```bash
-swift test          # 66 unit tests, no side effects outside a temp directory
+swift test          # 71 unit tests, no side effects outside a temp directory
 ./build.sh          # build/Claude Clones.app
 ./build.sh --shots  # re-render docs/screenshots from the real views
 ```

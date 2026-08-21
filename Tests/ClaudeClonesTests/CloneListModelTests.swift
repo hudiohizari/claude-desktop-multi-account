@@ -105,7 +105,7 @@ final class CloneListModelTests: XCTestCase {
         XCTAssertEqual(provisioner.removed.map(\.profile), [true])
     }
 
-    /// A running clone whose profile stayed empty means CLAUDE_USER_DATA_DIR was
+    /// A running clone whose profile stayed empty means CFFIXED_USER_HOME was
     /// ignored and it is quietly sharing the default profile.
     func testRunningCloneWithAnEmptyProfileIsFlagged() throws {
         model.create()
@@ -134,7 +134,9 @@ final class CloneListModelTests: XCTestCase {
     func testProfileWithDataIsNotFlagged() throws {
         model.create()
         let row = try XCTUnwrap(model.rows.first)
-        FileManager.default.createFile(atPath: row.clone.profileDir + "/Cookies",
+        try FileManager.default.createDirectory(atPath: row.clone.dataDir,
+                                                withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: row.clone.dataDir + "/Cookies",
                                       contents: Data("x".utf8))
 
         model.refresh()

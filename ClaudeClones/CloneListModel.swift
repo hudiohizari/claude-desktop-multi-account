@@ -8,10 +8,10 @@ final class CloneListModel: ObservableObject {
     struct Row: Identifiable {
         let clone: Clone
         let pid: pid_t?
-        /// Running, yet its profile directory is still empty. Claude writes into a
-        /// profile within seconds of starting, so an empty one means
-        /// CLAUDE_USER_DATA_DIR was ignored and this instance is sharing the default
-        /// profile: the one failure mode that silently mixes two accounts.
+        /// Running, yet its redirected profile is still empty. Claude writes into a
+        /// profile within seconds of starting, so an empty one means CFFIXED_USER_HOME
+        /// was ignored and this instance is sharing the default profile: the one
+        /// failure mode that silently mixes two accounts.
         let isolationSuspect: Bool
         var id: Int { clone.id }
         var isRunning: Bool { pid != nil }
@@ -50,10 +50,11 @@ final class CloneListModel: ObservableObject {
         routesHere = guardian.wantsOwnership
     }
 
-    /// True when nothing but our own pid file is in the profile.
+    /// True when Claude has written nothing into the redirected profile. The pid file
+    /// and the seeded keychain symlink sit elsewhere in the home, so neither counts.
     static func profileLooksUnused(_ clone: Clone) -> Bool {
-        let contents = (try? FileManager.default.contentsOfDirectory(atPath: clone.profileDir)) ?? []
-        return contents.filter { $0 != ".instance.pid" }.isEmpty
+        let contents = (try? FileManager.default.contentsOfDirectory(atPath: clone.dataDir)) ?? []
+        return contents.isEmpty
     }
 
     var isolationWarning: String? {

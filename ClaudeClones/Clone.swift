@@ -20,6 +20,11 @@ struct Clone: Codable, Equatable {
     /// The wrapper writes its own pid here before exec'ing Claude, and exec keeps
     /// the pid, so this file identifies the Claude process itself.
     var pidFile: String { profileDir + "/.instance.pid" }
+
+    /// Where Claude's data actually lands. The wrapper points CFFIXED_USER_HOME at
+    /// `profileDir`, so the app treats it as a home and writes userData under Library
+    /// within it. This nested path, not the profile root, holds the login and chats.
+    var dataDir: String { profileDir + "/Library/Application Support/Claude" }
 }
 
 let claudeBundleID = "com.anthropic.claudefordesktop"

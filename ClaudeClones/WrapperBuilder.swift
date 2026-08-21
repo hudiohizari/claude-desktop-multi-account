@@ -56,7 +56,7 @@ struct AppWrapperBuilder: CloneProvisioning {
     //
     // No LSEnvironment. macOS 26 refuses to launch a bundle that declares one
     // (_LSOpenURLsWithCompletionHandler error -54, before the executable runs), so
-    // the profile is exported inside the script instead.
+    // the home override is exported inside the script instead.
     //
     // LSArchitecturePriority arm64. The executable is a shell script, so
     // LaunchServices finds no Mach-O header to read an architecture from and starts
@@ -84,8 +84,22 @@ struct AppWrapperBuilder: CloneProvisioning {
     private func runScript(_ clone: Clone) -> String {
         """
         #!/bin/bash
-        export CLAUDE_USER_DATA_DIR="\(clone.profileDir)"
-        pidfile="$CLAUDE_USER_DATA_DIR/.instance.pid"
+        # Isolation rides on CFFIXED_USER_HOME, not CLAUDE_USER_DATA_DIR. Packaged
+        # Claude (>= 1.34493, Aug 2026) deletes CLAUDE_USER_DATA_DIR at startup unless
+        # a signed developer token is present, so that variable no longer redirects
+        # anything. Overriding CoreFoundation's home does: Claude's userData then lands
+        # in $CFFIXED_USER_HOME/Library/Application Support/Claude. HOME is left alone
+        # so the in-app Claude Code and Cowork still see the real ~.
+        export CFFIXED_USER_HOME="\(clone.profileDir)"
+        mkdir -p "$CFFIXED_USER_HOME/Library"
+
+        # The keychain search follows CFFIXED_USER_HOME too, and an empty home has no
+        # keychain, so Claude stops at a "Keychain Not Found" prompt. Link the real
+        # login keychain in. The Safe Storage key is then shared, but each profile
+        # still only decrypts its own cookies, which live in the redirected userData.
+        [ -L "$CFFIXED_USER_HOME/Library/Keychains" ] || ln -s "$HOME/Library/Keychains" "$CFFIXED_USER_HOME/Library/Keychains"
+
+        pidfile="$CFFIXED_USER_HOME/.instance.pid"
 
         # Already running: focus it. Two processes on one profile leave the second
         # signed out, so never launch a second one.
@@ -98,7 +112,6 @@ struct AppWrapperBuilder: CloneProvisioning {
           fi
         fi
 
-        mkdir -p "$CLAUDE_USER_DATA_DIR"
         echo $$ > "$pidfile"
         exec \(Paths.claudeBinary) "$@"
 
