@@ -85,6 +85,14 @@ brew tap hudiohizari/claude-desktop-multi-account https://github.com/hudiohizari
 brew install --cask claude-clones
 ```
 
+The app is ad-hoc signed and not notarized, so macOS blocks the first launch with
+"Apple could not verify ... is free of malware." Click Done, then clear the download
+quarantine and open it:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Claude Clones.app"
+```
+
 Or from source:
 
 ```bash
@@ -155,22 +163,18 @@ Claude's profile then lands in
 `~/.claude-instances/clone-1/Library/Application Support/Claude`, separate from every
 other profile.
 
-Findings behind those lines, measured on macOS 26 with Claude Desktop 1.34493.1 — a
-track record, so a later update that changes the picture can be diffed against it
-rather than re-derived:
+Claude ships updates that break isolation. This table is the running record of what
+each one broke and how the wrapper adapted, so the next break is just one more row:
 
-| Vector | Verdict | Why |
+| Claude version | What broke | What we did |
 |---|---|---|
-| `CFFIXED_USER_HOME` — current mechanism | Works | CoreFoundation reads it as the user's home, so `userData`, caches and logs move into the profile. The startup guard leaves it alone — a standard OS variable, not an app-specific one, which is also why it is unlikely to be locked down the way the Claude-specific one was. Verified live: a clone gets its own cookies, separate from the default profile. |
-| `CFFIXED_USER_HOME` + real-keychain symlink | Required together | `CFFIXED_USER_HOME` also moves where macOS looks for the login keychain, so a fresh profile opens on a "Keychain Not Found" prompt. A symlink to the real `~/Library/Keychains` clears it. The `Claude Safe Storage` key is then shared, which is harmless: each instance only decrypts the cookies in its own `userData`. |
-| `CLAUDE_USER_DATA_DIR` — old mechanism | Broken since 1.34493 (Aug 2026) | Used to be the whole mechanism. The packaged app now **deletes** it (and `SSLKEYLOGFILE`) at startup unless a developer token signed by Anthropic is present, so it redirects nothing and every clone falls back to the one default profile at `~/Library/Application Support/Claude`. This is the regression that made clones share a login. |
-| `--user-data-dir` / other Chromium switches | Blocked | The app refuses to start when a debugging or network-override switch is on the command line. No `--user-data-dir` handling exists in the bundle. |
-| `HOME` override alone | No effect | `userData` does not follow `$HOME` for this app (verified empirically), so `HOME` is left real — which also keeps the in-app Claude Code and Cowork reading the real `~`. |
-| Re-signed copy with a distinct name | Worse now | The profile name comes from `productName: "Claude"` inside `app.asar`, not the bundle name, so a copy needs an asar edit **and** an ad-hoc re-sign — which brings back the Safe Storage prompt and drops the Cowork VM / passkey / MSAL entitlements. |
-| `LSEnvironment` in the wrapper Info.plist | Won't launch | macOS 26 refuses a bundle that declares it (`_LSOpenURLsWithCompletionHandler` error −54) before the executable runs, so the home override is exported inside the launch script instead. |
+| 1.34493 (Aug 2026) | The packaged app now deletes `CLAUDE_USER_DATA_DIR` (and `SSLKEYLOGFILE`) at startup unless a developer token signed by Anthropic is present. It used to redirect the whole profile; now it redirects nothing, so every clone falls back to the shared default profile at `~/Library/Application Support/Claude` and the logins merge. | Redirect the profile with `CFFIXED_USER_HOME` instead, which the startup guard leaves alone, and symlink the real `~/Library/Keychains` into each profile so it does not stop on a "Keychain Not Found" prompt. `HOME` stays real, so the in-app Claude Code and Cowork still read `~`. |
 
 The wrapper technique itself:
 
+- **`LSEnvironment` is unusable.** A bundle that declares it fails to launch with
+  `_LSOpenURLsWithCompletionHandler() failed with error -54`, before the executable
+  runs, so the home override is exported inside the script instead.
 - **Never codesign a script based wrapper.** Ad-hoc signing a bundle whose main
   executable is a shell script makes launchd refuse it: `Launchd job spawn failed`,
   POSIX 162.
