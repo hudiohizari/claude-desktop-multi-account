@@ -133,7 +133,13 @@ final class WrapperBuilderTests: XCTestCase {
                     "Library/Caches/org.swift.swiftpm", "Library/Logs/Claude", ".claude-instances"] {
             try fm.createDirectory(atPath: home + "/" + dir, withIntermediateDirectories: true)
         }
-        let setup = String(script[..<script.range(of: "pidfile=")!.lowerBound])
+        // Strays a tool left in the profile while the clone was open.
+        try fm.createDirectory(atPath: clone.profileDir + "/.newtool", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: clone.profileDir + "/Library/Developer", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: clone.profileDir + "/Downloads", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: home + "/Downloads", withIntermediateDirectories: true)
+        fm.createFile(atPath: clone.profileDir + "/Downloads/keep.pdf", contents: Data())
+        let setup = String(script[..<script.range(of: "pidfile=")!.lowerBound]) + "prepare_home\n"
         let run = Process()
         run.executableURL = URL(fileURLWithPath: "/bin/bash")
         run.arguments = ["-c", setup]
@@ -154,6 +160,11 @@ final class WrapperBuilderTests: XCTestCase {
                     ".claude-instances"] {
             XCTAssertNil(link(rel), "\(rel) must stay in the profile")
         }
+        XCTAssertEqual(link(".newtool"), home + "/.newtool", "a stray the real home lacks moves there")
+        XCTAssertTrue(fm.fileExists(atPath: home + "/.newtool"))
+        XCTAssertEqual(link("Library/Developer"), home + "/Library/Developer", "an empty stray is replaced")
+        XCTAssertNil(link("Downloads"), "a stray holding files is never merged or dropped")
+        XCTAssertTrue(fm.fileExists(atPath: clone.profileDir + "/Downloads/keep.pdf"))
     }
 
     func testMoveRelocatesBundleAndUnregistersOldPath() throws {

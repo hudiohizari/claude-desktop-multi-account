@@ -103,11 +103,14 @@ struct AppWrapperBuilder: CloneProvisioning {
         # Gradle, Kotlin/Native, SwiftPM or xcodebuild run from the in-app Claude Code
         # would cache a second copy of everything in the profile. Mirror the real home
         # with links and keep only Claude's own entries in the profile.
+        # A tool first run while the clone was open still makes a real folder here;
+        # the next launch moves it to the real home when that has none, or drops it
+        # when it is empty, and links it either way.
         stays_local() {
           case "$1" in
             Library|Library/Application\\ Support|Library/Caches|Library/HTTPStorages|Library/Logs) return 0 ;;
             Library/Application\\ Support/Claude|Library/Logs/Claude|Library/*/com.anthropic.claudefordesktop*) return 0 ;;
-            .claude-instances) return 0 ;;
+            Library/*/crashpad_handler|.claude-instances|.instance.pid|.DS_Store|*/.DS_Store) return 0 ;;
           esac
           return 1
         }
@@ -123,9 +126,25 @@ struct AppWrapperBuilder: CloneProvisioning {
               || ln -s "$entry" "$CFFIXED_USER_HOME/$path"
           done
         }
-        mirror ""
-        mirror Library
-        for dir in "Application Support" Caches HTTPStorages Logs; do mirror "Library/$dir"; done
+        adopt() {
+          local rel=$1 entry path
+          for entry in "$CFFIXED_USER_HOME${1:+/$1}"/* "$CFFIXED_USER_HOME${1:+/$1}"/.[!.]*; do
+            [ -e "$entry" ] && [ ! -L "$entry" ] || continue
+            path=${rel:+$rel/}${entry##*/}
+            stays_local "$path" && continue
+            if [ ! -e "$HOME/$path" ]; then mv "$entry" "$HOME/$path" || continue
+            else rmdir "$entry" 2>/dev/null || continue
+            fi
+            ln -s "$HOME/$path" "$entry"
+          done
+        }
+        prepare_home() {
+          local rel
+          for rel in "" Library "Library/Application Support" Library/Caches Library/HTTPStorages Library/Logs; do
+            mirror "$rel"
+            adopt "$rel"
+          done
+        }
 
         pidfile="$CFFIXED_USER_HOME/.instance.pid"
 
@@ -140,6 +159,8 @@ struct AppWrapperBuilder: CloneProvisioning {
           fi
         fi
 
+        # Only once no instance is running, so adopt never moves a folder in use.
+        prepare_home
         echo $$ > "$pidfile"
         exec \(Paths.claudeBinary) "$@"
 
