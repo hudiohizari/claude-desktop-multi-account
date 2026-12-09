@@ -163,6 +163,13 @@ Claude's profile then lands in
 `~/.claude-instances/clone-1/Library/Application Support/Claude`, separate from every
 other profile.
 
+The JVM and Foundation follow `CFFIXED_USER_HOME` too, so a Gradle, Kotlin/Native,
+SwiftPM or xcodebuild run from the in-app Claude Code would otherwise cache a second
+copy of everything inside the profile. The wrapper therefore links everything in the
+real home into the profile, except Claude's own data, and moves into the real home
+any folder a tool created inside the profile while the clone was open. A file the
+real home already has is never overwritten.
+
 Claude ships updates that break isolation. This table is the running record of what
 each one broke and how the wrapper adapted, so the next break is just one more row:
 
