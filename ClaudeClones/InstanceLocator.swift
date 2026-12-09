@@ -9,10 +9,14 @@ protocol InstanceLocating {
 }
 
 struct PidFileInstanceLocator: InstanceLocating {
+    var workspaceApps: () -> [NSRunningApplication] = { NSWorkspace.shared.runningApplications }
+
     func runningPID(for clone: Clone) -> pid_t? {
         guard let text = try? String(contentsOfFile: clone.pidFile, encoding: .utf8),
               let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              pid > 0,
               let app = NSRunningApplication(processIdentifier: pid),
+              !app.isTerminated,
               app.executableURL?.path == Paths.claudeBinary
         else { return nil }
         return pid
@@ -20,8 +24,10 @@ struct PidFileInstanceLocator: InstanceLocating {
 
     func defaultProfilePID(excluding clones: [Clone]) -> pid_t? {
         let ours = Set(clones.compactMap(runningPID))
-        return NSWorkspace.shared.runningApplications
+        return workspaceApps()
             .first { $0.executableURL?.path == Paths.claudeBinary
+                     && $0.processIdentifier > 0
+                     && !$0.isTerminated
                      && !ours.contains($0.processIdentifier) }?
             .processIdentifier
     }
