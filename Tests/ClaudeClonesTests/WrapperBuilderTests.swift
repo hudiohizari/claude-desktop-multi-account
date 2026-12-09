@@ -122,6 +122,40 @@ final class WrapperBuilderTests: XCTestCase {
         XCTAssertEqual(check.terminationStatus, 0, "bash -n rejected the generated script")
     }
 
+    /// Build tools follow CFFIXED_USER_HOME, so the profile must link back to the real
+    /// home for everything but Claude's own data, or each clone grows its own caches.
+    func testScriptMirrorsTheRealHomeExceptClaudeData() throws {
+        let (_, script) = try provision()
+        let home = sandbox.root + "/home"
+        let fm = FileManager.default
+        for dir in [".gradle", "Library/Developer", "Library/Application Support/Claude",
+                    "Library/Application Support/Google", "Library/Caches/com.anthropic.claudefordesktop",
+                    "Library/Caches/org.swift.swiftpm", "Library/Logs/Claude", ".claude-instances"] {
+            try fm.createDirectory(atPath: home + "/" + dir, withIntermediateDirectories: true)
+        }
+        let setup = String(script[..<script.range(of: "pidfile=")!.lowerBound])
+        let run = Process()
+        run.executableURL = URL(fileURLWithPath: "/bin/bash")
+        run.arguments = ["-c", setup]
+        run.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
+        try run.run()
+        run.waitUntilExit()
+        XCTAssertEqual(run.terminationStatus, 0)
+
+        func link(_ rel: String) -> String? {
+            try? fm.destinationOfSymbolicLink(atPath: clone.profileDir + "/" + rel)
+        }
+        for rel in [".gradle", "Library/Developer", "Library/Application Support/Google",
+                    "Library/Caches/org.swift.swiftpm"] {
+            XCTAssertEqual(link(rel), home + "/" + rel, "\(rel) should link to the real home")
+        }
+        for rel in ["Library", "Library/Application Support/Claude",
+                    "Library/Caches/com.anthropic.claudefordesktop", "Library/Logs/Claude",
+                    ".claude-instances"] {
+            XCTAssertNil(link(rel), "\(rel) must stay in the profile")
+        }
+    }
+
     func testMoveRelocatesBundleAndUnregistersOldPath() throws {
         try builder.provision(clone)
         let destination = sandbox.layout.app(named: "Personal")

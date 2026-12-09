@@ -99,6 +99,34 @@ struct AppWrapperBuilder: CloneProvisioning {
         # still only decrypts its own cookies, which live in the redirected userData.
         [ -L "$CFFIXED_USER_HOME/Library/Keychains" ] || ln -s "$HOME/Library/Keychains" "$CFFIXED_USER_HOME/Library/Keychains"
 
+        # The JVM and Foundation resolve ~ through CFFIXED_USER_HOME as well, so a
+        # Gradle, Kotlin/Native, SwiftPM or xcodebuild run from the in-app Claude Code
+        # would cache a second copy of everything in the profile. Mirror the real home
+        # with links and keep only Claude's own entries in the profile.
+        stays_local() {
+          case "$1" in
+            Library|Library/Application\\ Support|Library/Caches|Library/HTTPStorages|Library/Logs) return 0 ;;
+            Library/Application\\ Support/Claude|Library/Logs/Claude|Library/*/com.anthropic.claudefordesktop*) return 0 ;;
+            .claude-instances) return 0 ;;
+          esac
+          return 1
+        }
+        mirror() {
+          local rel=$1 src=$HOME${1:+/$1} entry name path
+          mkdir -p "$CFFIXED_USER_HOME/$rel"
+          for entry in "$src"/* "$src"/.[!.]*; do
+            [ -e "$entry" ] || [ -L "$entry" ] || continue
+            name=${entry##*/}
+            path=${rel:+$rel/}$name
+            stays_local "$path" && continue
+            [ -e "$CFFIXED_USER_HOME/$path" ] || [ -L "$CFFIXED_USER_HOME/$path" ] \\
+              || ln -s "$entry" "$CFFIXED_USER_HOME/$path"
+          done
+        }
+        mirror ""
+        mirror Library
+        for dir in "Application Support" Caches HTTPStorages Logs; do mirror "Library/$dir"; done
+
         pidfile="$CFFIXED_USER_HOME/.instance.pid"
 
         # Already running: focus it. Two processes on one profile leave the second
