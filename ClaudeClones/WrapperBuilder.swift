@@ -104,8 +104,9 @@ struct AppWrapperBuilder: CloneProvisioning {
         # would cache a second copy of everything in the profile. Mirror the real home
         # with links and keep only Claude's own entries in the profile.
         # A tool first run while the clone was open still makes a real folder here;
-        # the next launch moves it to the real home when that has none, or drops it
-        # when it is empty, and links it either way.
+        # the next launch moves it to the real home, merging into the real folder when
+        # there is one, and links it. A file the real folder already has is never
+        # overwritten: it stays in the profile, and so does its folder.
         stays_local() {
           case "$1" in
             Library|Library/Application\\ Support|Library/Caches|Library/HTTPStorages|Library/Logs) return 0 ;;
@@ -126,6 +127,15 @@ struct AppWrapperBuilder: CloneProvisioning {
               || ln -s "$entry" "$CFFIXED_USER_HOME/$path"
           done
         }
+        merge() {
+          local from=$1 to=$2 file
+          find "$from" -name .DS_Store -delete
+          (cd "$from" && find . ! -type d -print0) | while IFS= read -r -d '' file; do
+            [ -e "$to/$file" ] || [ -L "$to/$file" ] && continue
+            mkdir -p "$to/${file%/*}" && mv "$from/$file" "$to/$file"
+          done
+          find "$from" -depth -type d -empty -delete
+        }
         adopt() {
           local rel=$1 entry path
           for entry in "$CFFIXED_USER_HOME${1:+/$1}"/* "$CFFIXED_USER_HOME${1:+/$1}"/.[!.]*; do
@@ -133,9 +143,9 @@ struct AppWrapperBuilder: CloneProvisioning {
             path=${rel:+$rel/}${entry##*/}
             stays_local "$path" && continue
             if [ ! -e "$HOME/$path" ]; then mv "$entry" "$HOME/$path" || continue
-            else rmdir "$entry" 2>/dev/null || continue
+            elif [ -d "$entry" ] && [ -d "$HOME/$path" ]; then merge "$entry" "$HOME/$path"
             fi
-            ln -s "$HOME/$path" "$entry"
+            [ -e "$entry" ] || ln -s "$HOME/$path" "$entry"
           done
         }
         prepare_home() {

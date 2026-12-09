@@ -138,7 +138,13 @@ final class WrapperBuilderTests: XCTestCase {
         try fm.createDirectory(atPath: clone.profileDir + "/Library/Developer", withIntermediateDirectories: true)
         try fm.createDirectory(atPath: clone.profileDir + "/Downloads", withIntermediateDirectories: true)
         try fm.createDirectory(atPath: home + "/Downloads", withIntermediateDirectories: true)
-        fm.createFile(atPath: clone.profileDir + "/Downloads/keep.pdf", contents: Data())
+        try fm.createDirectory(atPath: clone.profileDir + "/Downloads/sub", withIntermediateDirectories: true)
+        fm.createFile(atPath: clone.profileDir + "/Downloads/sub/moved.pdf", contents: Data())
+        fm.createFile(atPath: clone.profileDir + "/Downloads/clash.pdf", contents: Data("clone".utf8))
+        fm.createFile(atPath: home + "/Downloads/clash.pdf", contents: Data("real".utf8))
+        try fm.createDirectory(atPath: clone.profileDir + "/Documents", withIntermediateDirectories: true)
+        try fm.createDirectory(atPath: home + "/Documents", withIntermediateDirectories: true)
+        fm.createFile(atPath: clone.profileDir + "/Documents/notes.txt", contents: Data())
         let setup = String(script[..<script.range(of: "pidfile=")!.lowerBound]) + "prepare_home\n"
         let run = Process()
         run.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -163,8 +169,12 @@ final class WrapperBuilderTests: XCTestCase {
         XCTAssertEqual(link(".newtool"), home + "/.newtool", "a stray the real home lacks moves there")
         XCTAssertTrue(fm.fileExists(atPath: home + "/.newtool"))
         XCTAssertEqual(link("Library/Developer"), home + "/Library/Developer", "an empty stray is replaced")
-        XCTAssertNil(link("Downloads"), "a stray holding files is never merged or dropped")
-        XCTAssertTrue(fm.fileExists(atPath: clone.profileDir + "/Downloads/keep.pdf"))
+        XCTAssertEqual(link("Documents"), home + "/Documents", "a stray merges into the real folder")
+        XCTAssertTrue(fm.fileExists(atPath: home + "/Documents/notes.txt"))
+        XCTAssertTrue(fm.fileExists(atPath: home + "/Downloads/sub/moved.pdf"))
+        XCTAssertNil(link("Downloads"), "a folder still holding a clash stays")
+        XCTAssertEqual(sandbox.read(clone.profileDir + "/Downloads/clash.pdf"), "clone")
+        XCTAssertEqual(sandbox.read(home + "/Downloads/clash.pdf"), "real", "never overwritten")
     }
 
     func testMoveRelocatesBundleAndUnregistersOldPath() throws {
