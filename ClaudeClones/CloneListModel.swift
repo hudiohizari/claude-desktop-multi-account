@@ -83,8 +83,10 @@ final class CloneListModel: ObservableObject {
         if let pid = row.pid {
             NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
         } else {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.createsNewApplicationInstance = true
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: row.clone.appPath),
-                                               configuration: NSWorkspace.OpenConfiguration())
+                                               configuration: configuration)
         }
     }
 

@@ -52,7 +52,7 @@ struct AppleEventLinkRouter: LinkDelivering {
 
     private func launch(_ app: URL, with url: URL) {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = false
+        configuration.createsNewApplicationInstance = true
         NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
     }
 }
