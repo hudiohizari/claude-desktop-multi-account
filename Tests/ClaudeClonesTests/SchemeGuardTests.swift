@@ -30,7 +30,7 @@ final class SchemeGuardTests: XCTestCase {
     override func setUp() {
         super.setUp()
         ownership = SpyOwnership()
-        defaults = UserDefaults(suiteName: "claudeclones.tests.\(UUID().uuidString)")!
+        defaults = MemoryDefaults(suiteName: nil)!
         guardian = SchemeGuard(ownership: ownership, defaults: defaults)
     }
 

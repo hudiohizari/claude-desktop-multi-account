@@ -14,7 +14,7 @@ final class CloneListModelTests: XCTestCase {
         let manager = CloneManager(store: sandbox.store(),
                                    builder: provisioner,
                                    layout: sandbox.layout)
-        let defaults = UserDefaults(suiteName: "claudeclones.model.\(UUID().uuidString)")!
+        let defaults = MemoryDefaults(suiteName: nil)!
         model = CloneListModel(manager: manager,
                                locator: StubLocator(running: [1]),
                                guardian: SchemeGuard(ownership: StubOwnership(),

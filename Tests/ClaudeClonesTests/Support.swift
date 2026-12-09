@@ -93,3 +93,11 @@ struct StubOwnership: SchemeOwning {
     var ownedByUs: Bool { owned }
     func setOwner(toUs: Bool) async throws {}
 }
+
+/// Holds SchemeGuard's flag in memory. A real suite is flushed to ~/Library/Preferences
+/// by cfprefsd after the test ends, so tearDown cannot delete it reliably.
+final class MemoryDefaults: UserDefaults {
+    private var values: [String: Bool] = [:]
+    override func bool(forKey key: String) -> Bool { values[key] ?? false }
+    override func set(_ value: Bool, forKey key: String) { values[key] = value }
+}
