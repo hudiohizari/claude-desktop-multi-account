@@ -65,7 +65,7 @@ final class SchemeGuard {
     /// Any process running the Claude binary counts, whatever bundle launched it.
     /// Matching on bundle id alone missed clones, whose wrapper bundle registers
     /// under its own id while running the same executable.
-    static func isClaude(_ app: NSRunningApplication) -> Bool {
+    nonisolated static func isClaude(_ app: NSRunningApplication) -> Bool {
         app.bundleIdentifier == claudeBundleID
             || app.executableURL?.path == Paths.claudeBinary
     }
